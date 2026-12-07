@@ -383,17 +383,26 @@ If `pg_cron` is not approved, invoke the same calls from a systemd timer or the
 enterprise scheduler. Do not run concurrent collectors.
 
 For Linux `crontab`, install all three jobs under the PostgreSQL operating-system
-account. Replace `/opt/Postgres-AWR` and `/usr/bin/psql` with the actual paths:
+account. Replace `/opt/Postgres-AWR` and `/usr/bin/psql` with the actual paths.
+
+Create the log directory first:
+
+```bash
+sudo mkdir -p /var/log/postgres
+sudo chown postgres:postgres /var/log/postgres
+```
+
+Then add the cron jobs:
 
 ```cron
 # Main snapshot every 10 minutes
-*/10 * * * * /usr/bin/psql -X -v ON_ERROR_STOP=1 -d postgres_monitoring -c "CALL dba_mon.capture_snapshot();" >> /var/log/postgresql/postgres-awr-capture.log 2>&1
+*/10 * * * * /usr/bin/psql -X -v ON_ERROR_STOP=1 -d postgres_monitoring -c "CALL dba_mon.capture_snapshot();" >> /var/log/postgres/postgres-awr-capture.log 2>&1
 
 # Start the wait-sampling minute runner once per minute
-* * * * * /usr/bin/psql -X -v ON_ERROR_STOP=1 -d postgres_monitoring -f /opt/Postgres-AWR/wait_sampler.sql >> /var/log/postgresql/postgres-awr-waits.log 2>&1
+* * * * * /usr/bin/psql -X -v ON_ERROR_STOP=1 -d postgres_monitoring -f /opt/Postgres-AWR/wait_sampler.sql >> /var/log/postgres/postgres-awr-waits.log 2>&1
 
 # Snapshot and detailed-sample retention purge every night at 01:00
-0 1 * * * /usr/bin/psql -X -v ON_ERROR_STOP=1 -d postgres_monitoring -c "CALL dba_mon.purge_snapshots();" >> /var/log/postgresql/postgres-awr-purge.log 2>&1
+0 1 * * * /usr/bin/psql -X -v ON_ERROR_STOP=1 -d postgres_monitoring -c "CALL dba_mon.purge_snapshots();" >> /var/log/postgres/postgres-awr-purge.log 2>&1
 ```
 
 Linux cron does not schedule below one minute. `wait_sampler.sql` therefore
