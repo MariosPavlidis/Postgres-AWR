@@ -772,7 +772,7 @@ BEGIN
     || '.sidenav details>summary::marker,.sidenav details>summary::-webkit-details-marker{display:none}'
     || '.sidenav details>summary::before{content:''\25B8 '';font-size:9px}'
     || '.sidenav details[open]>summary::before{content:''\25BE ''}'
-    || 'main{flex:1;min-width:0;max-width:1400px;padding:24px}h1{margin:0}h2{margin:28px 0 10px}'
+    || 'main{flex:1;min-width:0;padding:24px}h1{margin:0}h2{margin:28px 0 10px}'
     || '.sub{color:var(--muted);margin:4px 0 20px}.grid{display:grid;'
     || 'grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}'
     || '.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}'
@@ -863,7 +863,7 @@ BEGIN
          '<tr><td colspan="3" class="empty">No checks returned</td></tr>') INTO v_rows
   FROM dba_mon.report_quality(p_begin_snapshot_id,p_end_snapshot_id);
   v_html := v_html || '<section><h2>Data Quality</h2><div class="table-wrap"><table>'
-    || '<thead><tr><th>Severity</th><th>Check</th><th>Message</th></tr></thead><tbody>'
+    || '<thead><tr><th title="Result severity: OK means no issue; WARNING is advisory; ERROR means the interval may be invalid">Severity</th><th title="Name of the validation check performed">Check</th><th title="Detailed check result or diagnostic message">Message</th></tr></thead><tbody>'
     || v_rows || '</tbody></table></div><a class="back-to-top" href="#top">Back to top</a></section>';
 
   SELECT * INTO r FROM dba_mon.system_snap WHERE snapshot_id=p_end_snapshot_id;
@@ -887,7 +887,7 @@ BEGIN
   FROM dba_mon.conn_profile_snap
   WHERE snapshot_id = p_end_snapshot_id;
   v_html := v_html || '<section id="section-conn-profile"><h2>Connection Profile</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Application</th><th>User</th><th>State</th><th>Sessions</th>'
+    || '<th title="pg_stat_activity.application_name reported by the client">Application</th><th title="PostgreSQL role name">User</th><th title="Session state: active, idle, idle in transaction, etc.">State</th><th title="Number of connections with this combination at the end snapshot">Sessions</th>'
     || '</tr></thead><tbody>' || v_rows || '</tbody></table></div>'
     || '<a class="back-to-top" href="#top">Back to top</a></section>';
 
@@ -917,8 +917,8 @@ BEGIN
   JOIN dba_mon.snapshot s USING(snapshot_id)
   WHERE ss.snapshot_id BETWEEN p_begin_snapshot_id AND p_end_snapshot_id;
   v_html := v_html || '<section id="section-conn-pressure"><h2>Connection Pressure Timeline</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Snapshot time</th><th>Total</th><th>Active</th>'
-    || '<th>Idle in txn</th><th>Waiting</th><th>Waiting locks</th>'
+    || '<th title="Timestamp when the snapshot was captured">Snapshot time</th><th title="Total client backend connections">Total</th><th title="Sessions actively executing a query">Active</th>'
+    || '<th title="Sessions idle inside an open transaction — risk of lock accumulation and table bloat">Idle in txn</th><th title="Sessions waiting for a lock or other wait event">Waiting</th><th title="Sessions currently waiting to acquire a relation or row-level lock">Waiting locks</th>'
     || '</tr></thead><tbody>' || v_rows || '</tbody></table></div>'
     || '<a class="back-to-top" href="#top">Back to top</a></section>';
 
@@ -967,7 +967,7 @@ BEGIN
   FROM dba_mon.long_txn_snap
   WHERE snapshot_id = p_end_snapshot_id;
   v_html := v_html || '<section id="section-long-txn"><h2>Long-Running Transactions</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Age (s)</th><th>State</th><th>User</th><th>Application</th><th>Client</th>'
+    || '<th title="Transaction age in seconds at snapshot time">Age (s)</th><th title="Session state at snapshot time">State</th><th title="PostgreSQL role name">User</th><th title="pg_stat_activity.application_name">Application</th><th title="Client IP address">Client</th>'
     || format('<th>Xact started (%s)</th>',dba_mon._html_escape(v_tz)) || '<th>Wait type</th><th>Wait event</th><th>Query text</th>'
     || '</tr></thead><tbody>' || v_rows || '</tbody></table></div>'
     || '<a class="back-to-top" href="#top">Back to top</a></section>';
@@ -992,10 +992,10 @@ BEGIN
   FROM dba_mon.blocked_session_snap
   WHERE snapshot_id = p_end_snapshot_id;
   v_html := v_html || '<section id="section-blocked"><h2>Blocked Sessions</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Blocked (s)</th><th>Waiter PID</th><th>User</th><th>App</th>'
-    || '<th>Wait type</th><th>Wait event</th><th>Waiter query</th>'
-    || '<th>Blocker PID</th><th>Blocker user</th><th>Blocker app</th>'
-    || '<th>Blocker state</th><th>Blocker query</th>'
+    || '<th title="Seconds the waiter has been blocked (measured from state_change)">Blocked (s)</th><th title="Process ID of the blocked session">Waiter PID</th><th title="Role name of the blocked session">User</th><th title="Application name of the blocked session">App</th>'
+    || '<th title="Wait event category of the blocked session">Wait type</th><th title="Specific wait event of the blocked session">Wait event</th><th title="Most recent query in the blocked session">Waiter query</th>'
+    || '<th title="Process ID of the session holding the blocking lock">Blocker PID</th><th title="Role name of the blocking session">Blocker user</th><th title="Application name of the blocking session">Blocker app</th>'
+    || '<th title="State of the blocking session">Blocker state</th><th title="Most recent query in the blocking session">Blocker query</th>'
     || '</tr></thead><tbody>' || v_rows || '</tbody></table></div>'
     || '<a class="back-to-top" href="#top">Back to top</a></section>';
 
@@ -1025,10 +1025,10 @@ BEGIN
             WHERE calls>0 ORDER BY %I DESC NULLS LAST LIMIT 10) q
     $q$,v_metric) INTO v_rows USING p_begin_snapshot_id,p_end_snapshot_id;
     v_html := v_html || format('<section id="section-sql-%s"><h2>%s</h2><div class="table-wrap"><table><thead><tr>',replace(v_metric,'_','-'),v_title)
-      || '<th>Database</th><th>Query ID</th><th>Calls</th><th>Total ms</th><th>Mean ms</th>'
-      || '<th>Min ms†</th><th>Max ms†</th><th>Min ms*</th><th>Max ms*</th>'
-      || '<th>Rows</th><th>Avg rows/call</th>'
-      || '<th>Reads</th><th>Shared read ms</th><th>Temp writes</th><th>WAL</th><th>SQL text</th></tr></thead><tbody>'
+      || '<th title="Database where the statement was captured">Database</th><th title="pg_stat_statements query fingerprint hash">Query ID</th><th title="Executions in this interval">Calls</th><th title="Total execution time in milliseconds">Total ms</th><th title="Average execution time per call in milliseconds">Mean ms</th>'
+      || '<th title="New minimum execution time first observed in this interval; — means no new minimum was recorded">Min ms†</th><th title="New maximum execution time first observed in this interval; — means no new maximum was recorded">Max ms†</th><th title="Cumulative minimum execution time since the last pg_stat_statements reset">Min ms*</th><th title="Cumulative maximum execution time since the last pg_stat_statements reset">Max ms*</th>'
+      || '<th title="Total rows returned or affected">Rows</th><th title="Average rows returned or affected per execution">Avg rows/call</th>'
+      || '<th title="Shared buffer blocks read from disk (cache misses) in this interval">Reads</th><th title="Time spent reading shared blocks from disk in milliseconds; requires track_io_timing = on">Shared read ms</th><th title="Temporary disk blocks written by sort and hash spills in this interval">Temp writes</th><th title="WAL bytes generated by this statement in this interval">WAL</th><th title="Normalized query text (first 500 characters)">SQL text</th></tr></thead><tbody>'
       || v_rows || '</tbody></table></div>'
       || '<p class="sub">† Interval min/max: observed only when the pg_stat_statements watermark changed within the report period; — means no new extremum was recorded in this interval.'
       || ' * Min/max since reset: cumulative endpoint values since the last pg_stat_statements reset.'
@@ -1047,10 +1047,10 @@ BEGIN
   FROM (SELECT * FROM dba_mon.report_pgss_metrics(p_begin_snapshot_id,p_end_snapshot_id)
         WHERE calls>0 ORDER BY temp_blks_written DESC NULLS LAST LIMIT 10) q;
   v_html := v_html || '<section id="section-sql-temp-blks-written"><h2>Top SQL by Temporary Blocks Written</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Database</th><th>Query ID</th><th>Calls</th>'
-    || '<th>Temp reads (blks)</th><th>Temp writes (blks)</th>'
-    || '<th>Temp read ms</th><th>Temp write ms</th>'
-    || '<th>SQL text</th></tr></thead><tbody>'
+    || '<th title="Database where the statement was captured">Database</th><th title="pg_stat_statements query fingerprint hash">Query ID</th><th title="Executions in this interval">Calls</th>'
+    || '<th title="8 KB blocks read from temporary files by sort and hash operations">Temp reads (blks)</th><th title="8 KB blocks written to temporary files by sort and hash operations">Temp writes (blks)</th>'
+    || '<th title="Time spent reading temporary files in milliseconds; requires track_io_timing = on">Temp read ms</th><th title="Time spent writing temporary files in milliseconds; requires track_io_timing = on">Temp write ms</th>'
+    || '<th title="Normalized query text (first 500 characters)">SQL text</th></tr></thead><tbody>'
     || v_rows || '</tbody></table></div>'
     || '<p class="sub">Temp reads/writes: 8 KB blocks spilled to disk by sort and hash operations — does not include temporary table I/O (see local_blks_written).'
     || ' Temp I/O times require track_io_timing = on; 0 means either no spill occurred or timing is not collected.'
@@ -1070,11 +1070,11 @@ BEGIN
         WHERE temp_blks_written > 0
         ORDER BY temp_blks_read + temp_blks_written DESC NULLS LAST LIMIT 25) q;
   v_html := v_html || '<section id="section-sql-top-temp"><h2>Top Statements by Temp Spill</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Database</th><th>Query ID</th><th>Calls</th>'
-    || '<th>Total ms</th><th>Mean ms</th>'
-    || '<th>Temp reads (blks)</th><th>Temp writes (blks)</th><th>Temp total (blks)</th>'
-    || '<th>Temp read ms</th><th>Temp write ms</th>'
-    || '<th>SQL text</th></tr></thead><tbody>'
+    || '<th title="Database where the statement was captured">Database</th><th title="pg_stat_statements query fingerprint hash">Query ID</th><th title="Executions in this interval">Calls</th>'
+    || '<th title="Total execution time in milliseconds">Total ms</th><th title="Average execution time per call in milliseconds">Mean ms</th>'
+    || '<th title="8 KB blocks read from temporary files">Temp reads (blks)</th><th title="8 KB blocks written to temporary files">Temp writes (blks)</th><th title="Total temporary blocks read + written">Temp total (blks)</th>'
+    || '<th title="Time spent reading temporary files in milliseconds; requires track_io_timing = on">Temp read ms</th><th title="Time spent writing temporary files in milliseconds; requires track_io_timing = on">Temp write ms</th>'
+    || '<th title="Normalized query text (first 500 characters)">SQL text</th></tr></thead><tbody>'
     || v_rows || '</tbody></table></div>'
     || '<p class="sub">Only statements with at least one temp block written (sort/hash spills). Sorted by total temp blocks (reads + writes).'
     || ' Reduce spills by increasing work_mem for the offending session or query, or by rewriting the query to reduce sort/hash input size.'
@@ -1090,8 +1090,8 @@ BEGIN
   FROM (SELECT * FROM dba_mon.report_pgss_metrics(p_begin_snapshot_id,p_end_snapshot_id)
         WHERE plans>0 ORDER BY total_plan_time_ms DESC NULLS LAST LIMIT 10) q;
   v_html := v_html || '<section id="section-sql-total-plan-time-ms"><h2>Top SQL by Total Planning Time</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Database</th><th>Query ID</th><th>Plans</th><th>Total plan ms</th><th>Mean plan ms</th>'
-    || '<th>Calls</th><th>SQL text</th></tr></thead><tbody>'
+    || '<th title="Database where the statement was captured">Database</th><th title="pg_stat_statements query fingerprint hash">Query ID</th><th title="Number of times this query was planned in this interval; requires pg_stat_statements.track_planning = on">Plans</th><th title="Total planning time in milliseconds">Total plan ms</th><th title="Average planning time per execution in milliseconds">Mean plan ms</th>'
+    || '<th title="Executions in this interval">Calls</th><th title="Normalized query text (first 500 characters)">SQL text</th></tr></thead><tbody>'
     || v_rows || '</tbody></table></div>'
     || '<p class="sub">Requires pg_stat_statements.track_planning = on. Empty when planning statistics are not collected.</p>'
     || '<a class="back-to-top" href="#top">Back to top</a></section>';
@@ -1106,9 +1106,9 @@ BEGIN
   FROM (SELECT * FROM dba_mon.report_io_delta(p_begin_snapshot_id,p_end_snapshot_id)
         ORDER BY read_bytes+write_bytes DESC LIMIT 30) q;
   v_html := v_html || '<section id="section-io"><h2>I/O Activity</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Backend</th><th>Object</th><th>Context</th><th>Reads</th><th>Read bytes</th>'
-    || '<th>Writes</th><th>Write bytes</th><th>I/O time ms</th>'
-    || '<th>Extends</th><th>Extend bytes</th><th>Fsyncs</th><th>Fsync time ms</th></tr></thead><tbody>'
+    || '<th title="Backend process type (client backend, autovacuum worker, checkpointer, etc.)">Backend</th><th title="Storage object type (relation, WAL, temp relation, etc.)">Object</th><th title="I/O context (normal, vacuum, bulkread, bulkwrite, etc.)">Context</th><th title="Number of read operations">Reads</th><th title="Total bytes read from storage">Read bytes</th>'
+    || '<th title="Number of write operations">Writes</th><th title="Total bytes written to storage">Write bytes</th><th title="Total read + write time in milliseconds; requires track_io_timing = on">I/O time ms</th>'
+    || '<th title="Number of relation extension operations">Extends</th><th title="Total bytes written via relation extension">Extend bytes</th><th title="Number of fsync calls issued to flush data to disk">Fsyncs</th><th title="Total fsync time in milliseconds; requires track_io_timing = on">Fsync time ms</th></tr></thead><tbody>'
     || v_rows || '</tbody></table></div><a class="back-to-top" href="#top">Back to top</a></section>';
 
   SELECT * INTO r FROM dba_mon.report_wal_delta(p_begin_snapshot_id,p_end_snapshot_id);
@@ -1149,8 +1149,8 @@ BEGIN
       pg_size_pretty(temp_bytes)),''),'<tr><td colspan="12" class="empty">No valid database deltas</td></tr>') INTO v_rows
   FROM dba_mon.report_database_delta(p_begin_snapshot_id,p_end_snapshot_id);
   v_html := v_html || '<section id="section-db-workload"><h2>Database Workload</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Database</th><th>Commits</th><th>Rollbacks</th><th>Commits/s</th><th>Rollbacks/s</th><th>TPS</th>'
-    || '<th>Cache hit %</th><th>Inserts</th><th>Updates</th><th>Deletes</th><th>Temp files</th><th>Temp bytes</th>'
+    || '<th title="Database name">Database</th><th title="Committed transactions in this interval">Commits</th><th title="Rolled-back transactions in this interval">Rollbacks</th><th title="Committed transactions per second">Commits/s</th><th title="Rolled-back transactions per second">Rollbacks/s</th><th title="Total transactions per second (commits + rollbacks)">TPS</th>'
+    || '<th title="Percentage of block requests served from shared_buffers; low values indicate heavy disk I/O">Cache hit %</th><th title="Rows inserted in this interval">Inserts</th><th title="Rows updated in this interval">Updates</th><th title="Rows deleted in this interval">Deletes</th><th title="Temporary files created by sort and hash operations">Temp files</th><th title="Total size of temporary files created">Temp bytes</th>'
     || '</tr></thead><tbody>' || v_rows || '</tbody></table></div><a class="back-to-top" href="#top">Back to top</a></section>';
 
   SELECT coalesce(string_agg(format('<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>',
@@ -1168,8 +1168,8 @@ BEGIN
      OR coalesce(sessions_fatal,0) > 0
      OR coalesce(sessions_killed,0) > 0;
   v_html := v_html || '<section id="section-deadlocks"><h2>Deadlocks &amp; Session Errors</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Database</th><th>Deadlocks</th><th>Checksum failures</th>'
-    || '<th>Sessions abandoned</th><th>Sessions fatal</th><th>Sessions killed</th>'
+    || '<th title="Database name">Database</th><th title="Deadlocks detected in this interval">Deadlocks</th><th title="Data page checksum failures detected; non-zero values indicate possible data corruption">Checksum failures</th>'
+    || '<th title="Sessions terminated by client disconnect during an active query">Sessions abandoned</th><th title="Sessions terminated by a fatal server error">Sessions fatal</th><th title="Sessions terminated by pg_terminate_backend() or server shutdown">Sessions killed</th>'
     || '</tr></thead><tbody>' || v_rows || '</tbody></table></div><a class="back-to-top" href="#top">Back to top</a></section>';
 
   SELECT coalesce(string_agg(format('<tr><td>%s</td><td>%s</td><td class="query">%s</td></tr>',
@@ -1180,7 +1180,7 @@ BEGIN
   FROM dba_mon.autovacuum_snap
   WHERE snapshot_id = p_end_snapshot_id;
   v_html := v_html || '<section id="section-autovacuum"><h2>Autovacuum Activity</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Duration (s)</th><th>PID</th><th>Operation</th>'
+    || '<th title="Seconds the autovacuum worker has been running this operation">Duration (s)</th><th title="Operating system process ID of the autovacuum worker">PID</th><th title="Current autovacuum or autoanalyze operation and target table">Operation</th>'
     || '</tr></thead><tbody>' || v_rows || '</tbody></table></div>'
     || '<a class="back-to-top" href="#top">Back to top</a></section>';
 
@@ -1192,8 +1192,8 @@ BEGIN
   FROM (SELECT * FROM dba_mon.report_table_delta(p_begin_snapshot_id,p_end_snapshot_id)
         WHERE seq_scan>0 ORDER BY seq_scan DESC LIMIT 10) q;
   v_html := v_html || '<section id="section-top-tables-reads"><h2>Top Tables by Sequential Scans</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Database</th><th>Schema</th><th>Table</th><th>Seq scans</th><th>Seq rows read</th>'
-    || '<th>Index scans</th><th>Size</th></tr></thead><tbody>'
+    || '<th title="Database where the table resides">Database</th><th title="Schema containing the table">Schema</th><th title="Table name">Table</th><th title="Sequential (full table) scans in this interval — high values may indicate a missing index">Seq scans</th><th title="Total rows read by sequential scans in this interval">Seq rows read</th>'
+    || '<th title="Index scans in this interval">Index scans</th><th title="Current total table size including TOAST and indexes">Size</th></tr></thead><tbody>'
     || v_rows || '</tbody></table></div><a class="back-to-top" href="#top">Back to top</a></section>';
 
   SELECT coalesce(string_agg(format('<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td>'
@@ -1204,8 +1204,8 @@ BEGIN
   FROM (SELECT * FROM dba_mon.report_table_delta(p_begin_snapshot_id,p_end_snapshot_id)
         WHERE inserts+updates+deletes>0 ORDER BY inserts+updates+deletes DESC LIMIT 10) q;
   v_html := v_html || '<section id="section-top-tables-ops"><h2>Top Tables by Writes</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Database</th><th>Schema</th><th>Table</th><th>Inserts</th><th>Updates</th>'
-    || '<th>Deletes</th><th>HOT updates</th><th>Size</th></tr></thead><tbody>'
+    || '<th title="Database where the table resides">Database</th><th title="Schema containing the table">Schema</th><th title="Table name">Table</th><th title="Rows inserted in this interval">Inserts</th><th title="Rows updated in this interval">Updates</th>'
+    || '<th title="Rows deleted in this interval">Deletes</th><th title="HOT (Heap Only Tuple) updates — no index entry update required; high ratio to total updates is efficient">HOT updates</th><th title="Current total table size including TOAST and indexes">Size</th></tr></thead><tbody>'
     || v_rows || '</tbody></table></div><a class="back-to-top" href="#top">Back to top</a></section>';
 
   SELECT coalesce(string_agg(format('<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td>'
@@ -1219,8 +1219,8 @@ BEGIN
   FROM (SELECT * FROM dba_mon.report_table_delta(p_begin_snapshot_id,p_end_snapshot_id)
         WHERE dead_tuples>0 ORDER BY dead_tuples DESC LIMIT 10) q;
   v_html := v_html || '<section><h2>Top Tables by Dead Tuples</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Database</th><th>Schema</th><th>Table</th><th>Dead tuples</th><th>Live tuples</th>'
-    || '<th>Dead %</th><th>Last autovacuum</th><th>Last vacuum</th></tr></thead><tbody>'
+    || '<th title="Database where the table resides">Database</th><th title="Schema containing the table">Schema</th><th title="Table name">Table</th><th title="Dead (not yet vacuumed) tuple count at end snapshot — high values indicate vacuum lag">Dead tuples</th><th title="Live tuple count at end snapshot">Live tuples</th>'
+    || '<th title="Dead tuples as a percentage of total (live + dead); above ~10-20% triggers autovacuum">Dead %</th><th title="Timestamp of the last autovacuum run on this table">Last autovacuum</th><th title="Timestamp of the last manual VACUUM run on this table">Last vacuum</th></tr></thead><tbody>'
     || v_rows || '</tbody></table></div><a class="back-to-top" href="#top">Back to top</a></section>';
 
   SELECT coalesce(string_agg(format('<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td>'
@@ -1233,8 +1233,8 @@ BEGIN
   FROM (SELECT * FROM dba_mon.report_table_delta(p_begin_snapshot_id,p_end_snapshot_id)
         WHERE modifications_since_analyze>0 ORDER BY modifications_since_analyze DESC LIMIT 10) q;
   v_html := v_html || '<section><h2>Top Tables by Modifications Since Analyze</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Database</th><th>Schema</th><th>Table</th><th>Mods since analyze</th><th>Live tuples</th>'
-    || '<th>Last autoanalyze</th><th>Last analyze</th></tr></thead><tbody>'
+    || '<th title="Database where the table resides">Database</th><th title="Schema containing the table">Schema</th><th title="Table name">Table</th><th title="Number of row modifications since the last ANALYZE — high values mean stale planner statistics">Mods since analyze</th><th title="Estimated live (visible) tuple count at end snapshot">Live tuples</th>'
+    || '<th title="Timestamp of the last automatic ANALYZE run on this table">Last autoanalyze</th><th title="Timestamp of the last manual ANALYZE run on this table">Last analyze</th></tr></thead><tbody>'
     || v_rows || '</tbody></table></div><a class="back-to-top" href="#top">Back to top</a></section>';
 
   SELECT coalesce(string_agg(format('<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>',
@@ -1245,7 +1245,7 @@ BEGIN
   FROM (SELECT * FROM dba_mon.report_table_delta(p_begin_snapshot_id,p_end_snapshot_id)
         WHERE size_growth>0 ORDER BY size_growth DESC LIMIT 10) q;
   v_html := v_html || '<section id="section-top-tables-growth"><h2>Top Tables by Size Growth</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Database</th><th>Schema</th><th>Table</th><th>End size</th><th>Growth</th>'
+    || '<th title="Database where the table resides">Database</th><th title="Schema containing the table">Schema</th><th title="Table name">Table</th><th title="Total relation size (table + indexes + TOAST) at the end snapshot">End size</th><th title="Size increase between begin and end snapshots">Growth</th>'
     || '</tr></thead><tbody>' || v_rows || '</tbody></table></div>'
     || '<a class="back-to-top" href="#top">Back to top</a></section>';
 
@@ -1259,9 +1259,9 @@ BEGIN
   FROM (SELECT * FROM dba_mon.report_vacuum_delta(p_begin_snapshot_id,p_end_snapshot_id)
         ORDER BY vacuum_count+autovacuum_count DESC,dead_tuples DESC LIMIT 20) q;
   v_html := v_html || '<section id="section-top-tables-vacuum"><h2>Vacuum and Analyze Statistics</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Database</th><th>Schema</th><th>Table</th><th>Manual vacuum</th><th>Autovacuum</th>'
-    || '<th>Manual analyze</th><th>Autoanalyze</th><th>Dead tuples</th><th>Changes since analyze</th>'
-    || '<th>Last vacuum</th></tr></thead><tbody>' || v_rows || '</tbody></table></div>'
+    || '<th title="Database where the table resides">Database</th><th title="Schema containing the table">Schema</th><th title="Table name">Table</th><th title="Number of manual VACUUM runs on this table in the interval">Manual vacuum</th><th title="Number of autovacuum runs on this table in the interval">Autovacuum</th>'
+    || '<th title="Number of manual ANALYZE runs on this table in the interval">Manual analyze</th><th title="Number of autoanalyze runs on this table in the interval">Autoanalyze</th><th title="Dead (not yet vacuumed) tuple count at end snapshot">Dead tuples</th><th title="Row modifications since last ANALYZE at end snapshot">Changes since analyze</th>'
+    || '<th title="Most recent vacuum timestamp (manual or auto)">Last vacuum</th></tr></thead><tbody>' || v_rows || '</tbody></table></div>'
     || '<a class="back-to-top" href="#top">Back to top</a></section>';
 
   SELECT coalesce(string_agg(format('<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td>'
@@ -1274,9 +1274,9 @@ BEGIN
   FROM (SELECT * FROM dba_mon.report_index_delta(p_begin_snapshot_id,p_end_snapshot_id)
         ORDER BY idx_scan DESC,index_size DESC LIMIT 20) q;
   v_html := v_html || '<section id="section-top-indexes-scans"><h2>Index Activity</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Database</th><th>Schema</th><th>Index</th><th>Table</th><th>Scans</th>'
-    || '<th>Entries read</th><th>Tuples fetched</th>'
-    || '<th>Size</th><th>Last scan</th></tr></thead><tbody>' || v_rows || '</tbody></table></div>'
+    || '<th title="Database where the index resides">Database</th><th title="Schema containing the index">Schema</th><th title="Index name">Index</th><th title="Table the index belongs to">Table</th><th title="Number of index scans in the interval">Scans</th>'
+    || '<th title="Number of index entries returned by scans in the interval">Entries read</th><th title="Number of live table rows fetched via this index in the interval">Tuples fetched</th>'
+    || '<th title="Total index size on disk at end snapshot">Size</th><th title="Timestamp of the last index scan (since stats reset); never = not used since reset">Last scan</th></tr></thead><tbody>' || v_rows || '</tbody></table></div>'
     || '<a class="back-to-top" href="#top">Back to top</a></section>';
 
   SELECT coalesce(string_agg(format('<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>',
@@ -1289,8 +1289,8 @@ BEGIN
         WHERE idx_scan=0
         ORDER BY index_size DESC LIMIT 20) q;
   v_html := v_html || '<section id="section-unused-indexes"><h2>Unused Indexes</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Database</th><th>Schema</th><th>Index</th><th>Table</th>'
-    || '<th>Size</th><th>Last scan</th></tr></thead><tbody>' || v_rows || '</tbody></table></div>'
+    || '<th title="Database where the index resides">Database</th><th title="Schema containing the index">Schema</th><th title="Index name">Index</th><th title="Table the index belongs to">Table</th>'
+    || '<th title="Total index size on disk at end snapshot">Size</th><th title="Timestamp of the last index scan (since stats reset); never = not used since reset">Last scan</th></tr></thead><tbody>' || v_rows || '</tbody></table></div>'
     || '<p class="sub">Indexes with zero scans during the report interval, largest first.'
     || ' Last scan: timestamp since stats reset; ''never'' means no scan since last stats reset.</p>'
     || '<a class="back-to-top" href="#top">Back to top</a></section>';
@@ -1304,8 +1304,8 @@ BEGIN
       '<tr><td colspan="7" class="empty">No replication senders (normal for standalone servers)</td></tr>') INTO v_rows
   FROM dba_mon.replication_snap WHERE snapshot_id=p_end_snapshot_id;
   v_html := v_html || '<section id="section-replication"><h2>Replication at End Snapshot</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Application</th><th>Client</th><th>State</th><th>Sync state</th>'
-    || '<th>Write lag</th><th>Flush lag</th><th>Replay lag</th>'
+    || '<th title="Replication application name reported by the standby">Application</th><th title="IP address of the standby client">Client</th><th title="Replication stream state (startup, catchup, streaming, backup, stopping)">State</th><th title="Synchronization mode: async, potential, quorum, sync, or remote_write">Sync state</th>'
+    || '<th title="Time between WAL being written on primary and received by standby">Write lag</th><th title="Time between WAL being written on primary and flushed to standby disk">Flush lag</th><th title="Time between WAL being written on primary and replayed on standby">Replay lag</th>'
     || '</tr></thead><tbody>' || v_rows || '</tbody></table></div><a class="back-to-top" href="#top">Back to top</a></section>';
 
   SELECT coalesce(string_agg(format('<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>',
@@ -1314,7 +1314,7 @@ BEGIN
       '<tr><td colspan="5" class="empty">No replication slots</td></tr>') INTO v_rows
   FROM dba_mon.slot_snap WHERE snapshot_id=p_end_snapshot_id;
   v_html := v_html || '<section id="section-repl-slots"><h2>Replication Slots at End Snapshot</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Slot</th><th>Type</th><th>Active</th><th>WAL status</th><th>Safe WAL size</th>'
+    || '<th title="Replication slot name">Slot</th><th title="Slot type: physical (streaming replication) or logical (logical decoding)">Type</th><th title="Whether the slot currently has an active consumer connected">Active</th><th title="WAL retention status: reserved, extended, unreserved, or lost — lost means WAL has already been removed">WAL status</th><th title="Amount of WAL that can be safely removed before this slot''s retained WAL is at risk; NULL if status is lost">Safe WAL size</th>'
     || '</tr></thead><tbody>' || v_rows || '</tbody></table></div><a class="back-to-top" href="#top">Back to top</a></section>';
 
   SELECT coalesce(string_agg(format('<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td class="query">%s</td></tr>',
@@ -1323,7 +1323,7 @@ BEGIN
       '<tr><td colspan="5" class="empty">No component diagnostics</td></tr>') INTO v_rows
   FROM dba_mon.capture_component WHERE snapshot_id IN (p_begin_snapshot_id,p_end_snapshot_id);
   v_html := v_html || '<section id="section-capture-status"><h2>Capture Diagnostics</h2><div class="table-wrap"><table><thead><tr>'
-    || '<th>Snapshot</th><th>Component</th><th>Status</th><th>Rows</th><th>Message</th>'
+    || '<th title="Snapshot ID (begin or end) in which this capture component ran">Snapshot</th><th title="Capture component name (e.g. cluster, pgss, tables) or database-scoped component">Component</th><th title="Outcome: SUCCESS, SKIPPED (not configured), or FAILED">Status</th><th title="Number of rows collected by this component">Rows</th><th title="SQLSTATE error code and message for FAILED components">Message</th>'
     || '</tr></thead><tbody>' || v_rows || '</tbody></table></div><a class="back-to-top" href="#top">Back to top</a></section>'
     || format('<footer>Generated at %s by postgres-awr %s. Deltas are valid only where counters and reset markers are stable.</footer>',
        clock_timestamp(),dba_mon._html_escape(i.collector_version))
