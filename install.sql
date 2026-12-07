@@ -3,6 +3,7 @@
 
 BEGIN;
 
+\echo '  Checking PostgreSQL version compatibility...'
 DO $$
 BEGIN
   IF current_setting('server_version_num')::integer < 170000
@@ -11,9 +12,11 @@ BEGIN
   END IF;
 END $$;
 
+\echo '  [1/5] Required extensions (pg_stat_statements, dblink)...'
 CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 CREATE EXTENSION IF NOT EXISTS dblink;
 
+\echo '  [2/5] Schema and permissions...'
 CREATE SCHEMA IF NOT EXISTS dba_mon;
 REVOKE ALL ON SCHEMA dba_mon FROM PUBLIC;
 
@@ -37,6 +40,7 @@ BEGIN
 END
 $bridge$;
 
+\echo '  [3/5] Monitoring tables...'
 CREATE TABLE IF NOT EXISTS dba_mon.schema_version (
   version text PRIMARY KEY,
   installed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
@@ -419,9 +423,13 @@ CREATE TABLE IF NOT EXISTS dba_mon.wait_sample (
 CREATE INDEX IF NOT EXISTS ix_wait_sample_time
   ON dba_mon.wait_sample (cluster_id, sampled_at);
 
+\echo '  [4/5] Operational procedures (capture, wait sampler, retention)...'
 \ir capture.sql
 \ir waits.sql
 \ir retention.sql
+\echo '  [5/5] Reporting functions...'
+\echo '        Note: "does not exist, skipping" notices below are normal on a fresh install --'
+\echo '        this tool uses DROP IF EXISTS before each function to safely handle upgrades.'
 \ir reporting.sql
 
 INSERT INTO dba_mon.schema_version(version, description)
@@ -429,3 +437,12 @@ VALUES ('1.5.0', 'Add session monitoring: long txn, conn profile, blocked sessio
 ON CONFLICT (version) DO NOTHING;
 
 COMMIT;
+
+\echo ''
+\echo 'postgres-awr 1.5.0 installed successfully.'
+\echo ''
+\echo 'Next steps:'
+\echo '  1. Register monitoring targets in dba_mon.cluster_target and dba_mon.database_target'
+\echo '  2. Take a snapshot:   CALL dba_mon.capture_snapshot();'
+\echo '  3. Generate a report: SELECT dba_mon.generate_html_report(begin_id, end_id);'
+\echo '  Run validate.sql to verify the installation.'
