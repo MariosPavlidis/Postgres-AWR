@@ -160,6 +160,8 @@ CREATE OR REPLACE FUNCTION dba_mon.report_pgss_delta(
   temp_blks_read bigint,
   temp_blk_read_time double precision,
   temp_blk_write_time double precision,
+  shared_blk_read_time double precision,
+  shared_blk_write_time double precision,
   wal_bytes numeric
 )
 LANGUAGE sql
@@ -182,6 +184,8 @@ AS $$
          e.temp_blks_read - b.temp_blks_read,
          e.temp_blk_read_time - b.temp_blk_read_time,
          e.temp_blk_write_time - b.temp_blk_write_time,
+         e.shared_blk_read_time - b.shared_blk_read_time,
+         e.shared_blk_write_time - b.shared_blk_write_time,
          e.wal_bytes - b.wal_bytes
   FROM dba_mon.pgss_snap AS b
   JOIN dba_mon.pgss_snap AS e
@@ -224,7 +228,8 @@ CREATE OR REPLACE FUNCTION dba_mon.report_pgss_metrics(
   rows bigint, average_rows_per_call numeric, shared_blks_read bigint,
   shared_blks_hit bigint, temp_blks_written bigint,
   temp_blks_read bigint, temp_blk_read_time double precision,
-  temp_blk_write_time double precision, wal_bytes numeric
+  temp_blk_write_time double precision, shared_blk_read_time double precision,
+  shared_blk_write_time double precision, wal_bytes numeric
 )
 LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, dba_mon
@@ -262,7 +267,8 @@ AS $$
         wm.interval_min,wm.interval_max,
         d.rows,round(d.rows::numeric/nullif(d.calls,0),3),d.shared_blks_read,
         d.shared_blks_hit,d.temp_blks_written,
-        d.temp_blks_read,d.temp_blk_read_time,d.temp_blk_write_time,d.wal_bytes
+        d.temp_blks_read,d.temp_blk_read_time,d.temp_blk_write_time,
+        d.shared_blk_read_time,d.shared_blk_write_time,d.wal_bytes
  FROM dba_mon.report_pgss_delta($1,$2) d
  JOIN dba_mon.pgss_snap e
    ON e.snapshot_id=$2
@@ -806,10 +812,12 @@ BEGIN
     || '<a href="#section-sql-calls">By Calls</a>'
     || '<a href="#section-sql-mean-exec-time-ms">By Mean Time</a>'
     || '<a href="#section-sql-shared-blks-read">By Blocks Read</a>'
+    || '<a href="#section-sql-shared-blk-read-time">By Shared Read Time</a>'
     || '<a href="#section-sql-temp-blks-written">By Temp Writes</a>'
     || '<a href="#section-sql-top-temp">Top Temp Stmts</a>'
     || '<a href="#section-sql-wal-bytes">By WAL</a>'
     || '<a href="#section-sql-rows">By Rows</a>'
+    || '<a href="#section-sql-total-plan-time-ms">By Plan Time</a>'
     || '</details>'
     || '<details open><summary>Storage &amp; I/O</summary>'
     || '<a href="#section-io">I/O Activity</a>'
@@ -995,12 +1003,13 @@ BEGIN
     ('total_exec_time_ms','Top SQL by Total Execution Time'),
     ('calls','Top SQL by Calls'),('mean_exec_time_ms','Top SQL by Mean Execution Time'),
     ('shared_blks_read','Top SQL by Shared Blocks Read'),
+    ('shared_blk_read_time','Top SQL by Shared Block Read Time'),
     ('wal_bytes','Top SQL by WAL Generated'),('rows','Top SQL by Rows')
   LOOP
     EXECUTE format($q$
       SELECT coalesce(string_agg(format('<tr><td>%%s</td><td>%%s</td><td>%%s</td>'
         || '<td>%%s</td><td>%%s</td><td>%%s</td><td>%%s</td><td>%%s</td><td>%%s</td>'
-        || '<td>%%s</td><td>%%s</td><td>%%s</td><td>%%s</td><td>%%s</td>'
+        || '<td>%%s</td><td>%%s</td><td>%%s</td><td>%%s</td><td>%%s</td><td>%%s</td>'
         || '<td class="query">%%s</td></tr>',
         dba_mon._html_escape(database_name::text),queryid,calls,
         round(total_exec_time_ms::numeric,3),round(mean_exec_time_ms::numeric,3),
@@ -1009,9 +1018,9 @@ BEGIN
         round(min_exec_time_ms_since_reset::numeric,3),
         round(max_exec_time_ms_since_reset::numeric,3),
         rows,average_rows_per_call,
-        shared_blks_read,temp_blks_written,pg_size_pretty(wal_bytes::bigint),
+        shared_blks_read,round(shared_blk_read_time::numeric,3),temp_blks_written,pg_size_pretty(wal_bytes::bigint),
         dba_mon._html_escape(left(query,500))),''),
-        '<tr><td colspan="15" class="empty">No valid SQL deltas</td></tr>')
+        '<tr><td colspan="16" class="empty">No valid SQL deltas</td></tr>')
       FROM (SELECT * FROM dba_mon.report_pgss_metrics($1,$2)
             WHERE calls>0 ORDER BY %I DESC NULLS LAST LIMIT 10) q
     $q$,v_metric) INTO v_rows USING p_begin_snapshot_id,p_end_snapshot_id;
@@ -1019,10 +1028,11 @@ BEGIN
       || '<th>Database</th><th>Query ID</th><th>Calls</th><th>Total ms</th><th>Mean ms</th>'
       || '<th>Min ms†</th><th>Max ms†</th><th>Min ms*</th><th>Max ms*</th>'
       || '<th>Rows</th><th>Avg rows/call</th>'
-      || '<th>Reads</th><th>Temp writes</th><th>WAL</th><th>SQL text</th></tr></thead><tbody>'
+      || '<th>Reads</th><th>Shared read ms</th><th>Temp writes</th><th>WAL</th><th>SQL text</th></tr></thead><tbody>'
       || v_rows || '</tbody></table></div>'
       || '<p class="sub">† Interval min/max: observed only when the pg_stat_statements watermark changed within the report period; — means no new extremum was recorded in this interval.'
-      || ' * Min/max since reset: cumulative endpoint values since the last pg_stat_statements reset.</p>'
+      || ' * Min/max since reset: cumulative endpoint values since the last pg_stat_statements reset.'
+      || ' Shared read ms requires track_io_timing = on; 0 means timing is not collected.</p>'
       || '<a class="back-to-top" href="#top">Back to top</a></section>';
   END LOOP;
 
@@ -1079,7 +1089,7 @@ BEGIN
       '<tr><td colspan="7" class="empty">No planning time data — requires pg_stat_statements.track_planning = on</td></tr>') INTO v_rows
   FROM (SELECT * FROM dba_mon.report_pgss_metrics(p_begin_snapshot_id,p_end_snapshot_id)
         WHERE plans>0 ORDER BY total_plan_time_ms DESC NULLS LAST LIMIT 10) q;
-  v_html := v_html || '<section><h2>Top SQL by Total Planning Time</h2><div class="table-wrap"><table><thead><tr>'
+  v_html := v_html || '<section id="section-sql-total-plan-time-ms"><h2>Top SQL by Total Planning Time</h2><div class="table-wrap"><table><thead><tr>'
     || '<th>Database</th><th>Query ID</th><th>Plans</th><th>Total plan ms</th><th>Mean plan ms</th>'
     || '<th>Calls</th><th>SQL text</th></tr></thead><tbody>'
     || v_rows || '</tbody></table></div>'
